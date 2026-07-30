@@ -4,16 +4,18 @@
 
 ## Current version
 
-`0.5.4` - OCPP 1.6 spec-conformance fixes to three detection rules (#92/#93,
-parity with toolkit 0.4.5): the `FirmwareStatus` failure values, the section 4.9
-transition table, and every refusing `AuthorizationStatus`. The 15 conformance
-goldens are unchanged, so `contract-v1` still holds, and equivalence with the
-toolkit was checked directly on 97 probe traces beyond the corpus; three tests
-added.
-Earlier: `0.5.3` (per-connector `METER_VALUE_ANOMALY` and
-`STATUS_TRANSITION_VIOLATION`, parity with toolkit 0.4.1/0.4.2), `0.5.2`
-(one-line macOS installer), `0.5.1` (macOS app-bundle naming), `0.5.0` (first
-public release).
+`0.5.5` - `contract-v2` (#96/#97): the conformance corpus grows from 15 scenarios
+to 18, regenerated against toolkit `0.4.5`, and the harness and `studio ci` gate on
+18/18. The three additions cover the firmware statuses and the non-`Invalid`
+authorization refusals the frozen corpus never reached, which is how the 0.5.4 rule
+defects stayed green at 15/15. Detection behavior is unchanged from 0.5.4;
+`contract-v2` is a strict superset of v1, with v1's 15 fixtures and goldens
+identical byte for byte.
+Earlier: `0.5.4` (OCPP 1.6 spec-conformance fixes to three detection rules,
+#92/#93, parity with toolkit 0.4.5), `0.5.3` (per-connector
+`METER_VALUE_ANOMALY` and `STATUS_TRANSITION_VIOLATION`, parity with toolkit
+0.4.1/0.4.2), `0.5.2` (one-line macOS installer), `0.5.1` (macOS app-bundle
+naming), `0.5.0` (first public release).
 
 ## Active milestone
 
