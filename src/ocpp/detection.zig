@@ -275,7 +275,16 @@ pub fn detectFailures(arena: std.mem.Allocator, events: []const Event, sessions:
 // Rule 1: FAILED_AUTHORIZATION
 // ---------------------------------------------------------------------------
 
-/// An Authorize response whose idTagInfo.status is "Invalid".
+/// The refusing values of the OCPP 1.6 AuthorizationStatus enumeration (edition
+/// 2, section 7.2). The enumeration has five values and only Accepted permits
+/// charging: Blocked and Expired refuse a known identifier, Invalid means the
+/// identifier is unknown, and ConcurrentTx means it is already in another
+/// transaction. Section 7.2 marks ConcurrentTx as only relevant to
+/// StartTransaction.req, so seeing it on an Authorize response is itself
+/// irregular, but it is still a refusal.
+const authorization_refusal_statuses = [_][]const u8{ "Blocked", "Expired", "Invalid", "ConcurrentTx" };
+
+/// An Authorize response whose idTagInfo.status refuses charging.
 fn detectFailedAuthorization(arena: std.mem.Allocator, events: []const Event, list: *FailureList) !void {
     for (events) |event| {
         if (event.message_type != .call_result) continue;
@@ -291,11 +300,11 @@ fn detectFailedAuthorization(arena: std.mem.Allocator, events: []const Event, li
         const call = matching orelse continue;
 
         const status = authorizeStatus(event) orelse continue;
-        if (std.mem.eql(u8, status, "Invalid")) {
+        if (inList(&authorization_refusal_statuses, status)) {
             const desc = try std.fmt.allocPrint(
                 arena,
-                "Authorization rejected: idTag returned \"Invalid\" status (messageId: {s})",
-                .{event.message_id},
+                "Authorization rejected: idTag returned \"{s}\" status (messageId: {s})",
+                .{ status, event.message_id },
             );
             try add(arena, list, .failed_authorization, desc, try ids2(arena, call.id, event.id));
         }
@@ -421,17 +430,62 @@ const valid_connector_statuses = [_][]const u8{
     "Finishing", "Reserved",  "Unavailable", "Faulted",
 };
 
-/// FirmwareStatusNotification statuses that indicate a failed update.
-const firmware_failure_statuses = [_][]const u8{
-    "DownloadFailed", "DownloadPaused", "InstallFailed", "InstallRebootingFailed",
+/// The two failure values of the OCPP 1.6 FirmwareStatus enumeration (edition 2,
+/// section 7.25). The full enumeration is Downloaded, DownloadFailed,
+/// Downloading, Idle, InstallationFailed, Installing, Installed; the rest are
+/// progress or success states. Values from later OCPP generations (for example
+/// DownloadPaused, which 2.0.1 defines as an intermediate state rather than a
+/// failure) are deliberately not matched.
+const firmware_failure_statuses = [_][]const u8{ "DownloadFailed", "InstallationFailed" };
+
+/// The status transition table of OCPP 1.6 edition 2, section 4.9, transcribed
+/// cell by cell: 53 permitted transitions across the nine ChargePointStatus
+/// values. Each row lists its targets in the table's column order (Available,
+/// Preparing, Charging, SuspendedEV, SuspendedEVSE, Finishing, Reserved,
+/// Unavailable, Faulted) and carries the table's own cell labels, so a row can be
+/// checked against the spec rather than against intuition. Keep it that way: this
+/// matrix drifted from the table once already.
+///
+/// Two properties of the table worth knowing before reading a violation:
+///
+///   - The Faulted row (I1-I8) permits recovery to any pre-fault state, and the
+///     Unavailable row permits resuming directly into an operative state, so a
+///     station that faults mid-session and resumes is conformant.
+///   - The table has no diagonal, so a repeated identical status counts as a
+///     violation. A charge point answering a TriggerMessage for
+///     StatusNotification legitimately repeats its current status.
+///
+/// The table applies to connectorId > 0. Section 4.9 limits connectorId 0 to
+/// Available, Unavailable and Faulted; every transition among those three is in
+/// the table, so one matrix serves both.
+const transition_table = [_]struct { from: []const u8, to: []const []const u8 }{
+    // A: A2, A3, A4, A5, A7, A8, A9
+    .{ .from = "Available", .to = &.{ "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Reserved", "Unavailable", "Faulted" } },
+    // B: B1, B3, B4, B5, B6, B9
+    .{ .from = "Preparing", .to = &.{ "Available", "Charging", "SuspendedEV", "SuspendedEVSE", "Finishing", "Faulted" } },
+    // C: C1, C4, C5, C6, C8, C9
+    .{ .from = "Charging", .to = &.{ "Available", "SuspendedEV", "SuspendedEVSE", "Finishing", "Unavailable", "Faulted" } },
+    // D: D1, D3, D5, D6, D8, D9
+    .{ .from = "SuspendedEV", .to = &.{ "Available", "Charging", "SuspendedEVSE", "Finishing", "Unavailable", "Faulted" } },
+    // E: E1, E3, E4, E6, E8, E9
+    .{ .from = "SuspendedEVSE", .to = &.{ "Available", "Charging", "SuspendedEV", "Finishing", "Unavailable", "Faulted" } },
+    // F: F1, F2, F8, F9
+    .{ .from = "Finishing", .to = &.{ "Available", "Preparing", "Unavailable", "Faulted" } },
+    // G: G1, G2, G8, G9
+    .{ .from = "Reserved", .to = &.{ "Available", "Preparing", "Unavailable", "Faulted" } },
+    // H: H1, H2, H3, H4, H5, H9
+    .{ .from = "Unavailable", .to = &.{ "Available", "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Faulted" } },
+    // I: I1 through I8
+    .{ .from = "Faulted", .to = &.{ "Available", "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Finishing", "Reserved", "Unavailable" } },
 };
 
-/// The OCPP 1.6 connector state model: allowed successor statuses per status.
+/// Whether section 4.9 lists a transition from `from` to `to`.
 /// An unknown predecessor imposes no constraint (matches the contract).
 fn isValidTransition(from: []const u8, to: []const u8) bool {
-    const allowed: []const []const u8 =
-        if (std.mem.eql(u8, from, "Available")) &.{ "Preparing", "Charging", "Reserved", "Unavailable", "Faulted" } else if (std.mem.eql(u8, from, "Preparing")) &.{ "Charging", "Available", "SuspendedEVSE", "Faulted", "Unavailable" } else if (std.mem.eql(u8, from, "Charging")) &.{ "SuspendedEVSE", "SuspendedEV", "Finishing", "Available", "Faulted" } else if (std.mem.eql(u8, from, "SuspendedEVSE")) &.{ "Charging", "Finishing", "Available", "Faulted" } else if (std.mem.eql(u8, from, "SuspendedEV")) &.{ "Charging", "Finishing", "Available", "Faulted" } else if (std.mem.eql(u8, from, "Finishing")) &.{ "Available", "Reserved", "Faulted" } else if (std.mem.eql(u8, from, "Reserved")) &.{ "Available", "Unavailable", "Faulted" } else if (std.mem.eql(u8, from, "Unavailable")) &.{ "Available", "Faulted" } else if (std.mem.eql(u8, from, "Faulted")) &.{ "Unavailable", "Available" } else return true;
-    return inList(allowed, to);
+    for (transition_table) |row| {
+        if (std.mem.eql(u8, from, row.from)) return inList(row.to, to);
+    }
+    return true;
 }
 
 /// The heartbeat interval (ms) from a BootNotification's response, else default.
@@ -1007,6 +1061,39 @@ test "FAILED_AUTHORIZATION fires on an Invalid Authorize response" {
     try testing.expectEqual(@as(usize, 0), accepted.len);
 }
 
+test "FAILED_AUTHORIZATION fires on every refusing AuthorizationStatus" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // OCPP 1.6 edition 2, section 7.2: five values, only Accepted permits
+    // charging. The rule used to fire on Invalid alone.
+    for ([_][]const u8{ "Invalid", "Blocked", "Expired", "ConcurrentTx" }) |status| {
+        const json = try std.fmt.allocPrint(
+            a,
+            "{{\"events\":[" ++
+                "{{\"message\":[2,\"m1\",\"Authorize\",{{\"idTag\":\"TAG-BAD\"}}]}}," ++
+                "{{\"message\":[3,\"m1\",{{\"idTagInfo\":{{\"status\":\"{s}\"}}}}]}}]}}",
+            .{status},
+        );
+        const res = try detect(a, json);
+        try testing.expectEqual(@as(usize, 1), res.len);
+        try testing.expectEqual(FailureCode.failed_authorization, res[0].code);
+        try testing.expectEqual(FailureSeverity.warning, res[0].severity);
+        // The description names which status refused.
+        const quoted = try std.fmt.allocPrint(a, "\"{s}\"", .{status});
+        try testing.expect(std.mem.indexOf(u8, res[0].description, quoted) != null);
+    }
+
+    // A status outside the enumeration is not a refusal.
+    const unknown = try detect(a,
+        \\{"events":[
+        \\{"message":[2,"m1","Authorize",{"idTag":"TAG-BAD"}]},
+        \\{"message":[3,"m1",{"idTagInfo":{"status":"NotAnAuthorizationStatus"}}]}]}
+    );
+    try testing.expect(!has(unknown, .failed_authorization));
+}
+
 test "CONNECTOR_FAULT fires on a Faulted status during a transaction" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -1214,6 +1301,61 @@ test "STATUS_TRANSITION_VIOLATION is tracked per connector, not globally" {
     try testing.expect(has(cp, .status_transition_violation));
 }
 
+test "STATUS_TRANSITION_VIOLATION matches the section 4.9 table in both directions" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // The table of OCPP 1.6 edition 2, section 4.9, transcribed independently of
+    // `transition_table` so the two have to agree. Row by row, as the spec reads,
+    // with the cell labels in the comments.
+    const spec = [_]struct { from: []const u8, to: []const []const u8 }{
+        // A2, A3, A4, A5, A7, A8, A9
+        .{ .from = "Available", .to = &.{ "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Reserved", "Unavailable", "Faulted" } },
+        // B1, B3, B4, B5, B6, B9
+        .{ .from = "Preparing", .to = &.{ "Available", "Charging", "SuspendedEV", "SuspendedEVSE", "Finishing", "Faulted" } },
+        // C1, C4, C5, C6, C8, C9
+        .{ .from = "Charging", .to = &.{ "Available", "SuspendedEV", "SuspendedEVSE", "Finishing", "Unavailable", "Faulted" } },
+        // D1, D3, D5, D6, D8, D9
+        .{ .from = "SuspendedEV", .to = &.{ "Available", "Charging", "SuspendedEVSE", "Finishing", "Unavailable", "Faulted" } },
+        // E1, E3, E4, E6, E8, E9
+        .{ .from = "SuspendedEVSE", .to = &.{ "Available", "Charging", "SuspendedEV", "Finishing", "Unavailable", "Faulted" } },
+        // F1, F2, F8, F9
+        .{ .from = "Finishing", .to = &.{ "Available", "Preparing", "Unavailable", "Faulted" } },
+        // G1, G2, G8, G9
+        .{ .from = "Reserved", .to = &.{ "Available", "Preparing", "Unavailable", "Faulted" } },
+        // H1, H2, H3, H4, H5, H9
+        .{ .from = "Unavailable", .to = &.{ "Available", "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Faulted" } },
+        // I1 through I8
+        .{ .from = "Faulted", .to = &.{ "Available", "Preparing", "Charging", "SuspendedEV", "SuspendedEVSE", "Finishing", "Reserved", "Unavailable" } },
+    };
+
+    const flagged = struct {
+        fn f(alloc: std.mem.Allocator, from: []const u8, to: []const u8) !bool {
+            const json = try std.fmt.allocPrint(
+                alloc,
+                "{{\"events\":[" ++
+                    "{{\"message\":[2,\"n1\",\"StatusNotification\",{{\"connectorId\":1,\"status\":\"{s}\"}}]}}," ++
+                    "{{\"message\":[2,\"n2\",\"StatusNotification\",{{\"connectorId\":1,\"status\":\"{s}\"}}]}}]}}",
+                .{ from, to },
+            );
+            return has(try detect(alloc, json), .status_transition_violation);
+        }
+    }.f;
+
+    // Every ordered pair, both directions of the comparison. The diagonal is
+    // covered separately, since the table has no self-transitions.
+    for (spec) |row| {
+        for (spec) |target| {
+            if (std.mem.eql(u8, row.from, target.from)) continue;
+            const permitted = inList(row.to, target.from);
+            try testing.expectEqual(!permitted, try flagged(a, row.from, target.from));
+        }
+        // A repeated identical status is a violation: no diagonal in the table.
+        try testing.expect(try flagged(a, row.from, row.from));
+    }
+}
+
 test "DIAGNOSTICS_FAILURE and FIRMWARE_UPDATE_FAILURE fire on failure statuses" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -1229,13 +1371,48 @@ test "DIAGNOSTICS_FAILURE and FIRMWARE_UPDATE_FAILURE fire on failure statuses" 
     try testing.expect(!has(diag_ok, .diagnostics_failure));
 
     const fw = try detect(a,
-        \\{"events":[{"message":[2,"f1","FirmwareStatusNotification",{"status":"InstallFailed"}]}]}
+        \\{"events":[{"message":[2,"f1","FirmwareStatusNotification",{"status":"InstallationFailed"}]}]}
     );
     try testing.expect(has(fw, .firmware_update_failure));
+    const fw_dl = try detect(a,
+        \\{"events":[{"message":[2,"f1","FirmwareStatusNotification",{"status":"DownloadFailed"}]}]}
+    );
+    try testing.expect(has(fw_dl, .firmware_update_failure));
     const fw_ok = try detect(a,
         \\{"events":[{"message":[2,"f1","FirmwareStatusNotification",{"status":"Installed"}]}]}
     );
     try testing.expect(!has(fw_ok, .firmware_update_failure));
+}
+
+test "FIRMWARE_UPDATE_FAILURE ignores statuses outside the OCPP 1.6 enum" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // The rule used to match these three. DownloadPaused is an OCPP 2.0.1 value,
+    // and an intermediate state there rather than a failure; the other two are in
+    // neither enumeration (2.0.1 spells them InstallationFailed and
+    // InstallRebooting).
+    for ([_][]const u8{ "DownloadPaused", "InstallFailed", "InstallRebootingFailed" }) |status| {
+        const json = try std.fmt.allocPrint(
+            a,
+            "{{\"events\":[{{\"message\":[2,\"f1\",\"FirmwareStatusNotification\",{{\"status\":\"{s}\"}}]}}]}}",
+            .{status},
+        );
+        const res = try detect(a, json);
+        try testing.expect(!has(res, .firmware_update_failure));
+    }
+
+    // The progress and success statuses are not failures either.
+    for ([_][]const u8{ "Downloading", "Downloaded", "Idle", "Installing", "Installed" }) |status| {
+        const json = try std.fmt.allocPrint(
+            a,
+            "{{\"events\":[{{\"message\":[2,\"f1\",\"FirmwareStatusNotification\",{{\"status\":\"{s}\"}}]}}]}}",
+            .{status},
+        );
+        const res = try detect(a, json);
+        try testing.expect(!has(res, .firmware_update_failure));
+    }
 }
 
 test "SUSPICIOUS_SESSION_DURATION fires on a sub-minute transaction" {

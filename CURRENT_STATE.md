@@ -39,6 +39,39 @@ workflow, which builds and attaches the macOS + Linux packages. Next themes
 
 ## What's done
 
+### OCPP 1.6 spec-conformance parity (Issue #92)
+
+Three rules read the 1.6 spec wrongly in the same way the toolkit's did, fixed
+there in toolkit#154/#155/#156 and published as toolkit 0.4.5. Ported here so the
+two engines stay equivalent:
+
+- **`FIRMWARE_UPDATE_FAILURE`** matches exactly the two failure values of the
+  `FirmwareStatus` enumeration (edition 2, section 7.25), `DownloadFailed` and
+  `InstallationFailed`. It previously matched `DownloadPaused`, `InstallFailed`
+  and `InstallRebootingFailed`, none of them 1.6 values, and missed
+  `InstallationFailed`, so a conformant failed install went undetected.
+- **`STATUS_TRANSITION_VIOLATION`** uses the section 4.9 transition table
+  transcribed cell by cell, 53 permitted transitions, with the spec's cell labels
+  alongside each row. The old matrix flagged 22 transitions the table permits,
+  most of them in the `Faulted` and `Unavailable` recovery rows, and permitted 2
+  it omits (`Preparing -> Unavailable`, `Finishing -> Reserved`).
+- **`FAILED_AUTHORIZATION`** reports every refusing `AuthorizationStatus`
+  (section 7.2): `Blocked`, `Expired`, `ConcurrentTx` alongside `Invalid`, with
+  the status named in the description. It fired on `Invalid` alone.
+
+`contract-v1` is untouched: no fixture or golden edited, and the harness is
+15/15 under `native test` and `studio ci`. Verified against the published
+toolkit 0.4.5 directly, not just through the corpus: both engines return
+identical failure-code sets on 97 probe traces covering 10 firmware statuses,
+6 authorization statuses, and all 81 ordered `ChargePointStatus` pairs. Three
+tests added, one of them transcribing the section 4.9 table independently so the
+matrix cannot drift again without a named failure.
+
+Deliberately unchanged, each its own issue if wanted: a repeated identical
+status is still a violation (the table has no diagonal, though a
+`TriggerMessage`-driven `StatusNotification` legitimately repeats), and
+connectorId 0 is not checked against its narrower applicable set.
+
 ### S0 — Foundation ✅
 
 - **Repository genesis** — Apache-2.0 `LICENSE`, `.gitignore`.
