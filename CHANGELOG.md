@@ -8,6 +8,17 @@ reference are all pre-1.0, minor (0.x) releases may include breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- The conformance contract is now **`contract-v2`**: 18 shared scenarios, up from
+  15, regenerated against toolkit `0.4.5`. `studio ci` and the build-time harness
+  gate on 18/18. The three added scenarios (`firmware-update-success`,
+  `firmware-update-failure`, `refused-authorization`) cover the firmware statuses
+  and the non-`Invalid` authorization refusals the frozen corpus never reached,
+  which is how the rule defects fixed in 0.5.4 stayed green at 15/15. `contract-v2`
+  is a strict superset of v1: the 15 existing fixtures and goldens are unchanged,
+  byte for byte. See [ADR-0013](docs/adr/0013-contract-v2-corpus.md).
+
 ## [0.5.4] - 2026-07-30
 
 ### Fixed
