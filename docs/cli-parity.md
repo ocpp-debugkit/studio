@@ -13,7 +13,7 @@ intentional difference.
 | `report <file> -f <fmt>` | `studio report <file> [-f markdown\|html]` | ✅ Full — Markdown + self-contained HTML. |
 | `diff <a> <b> --format <fmt>` | `studio diff <a> <b> [--format text\|json]` | ✅ Full — text and JSON. |
 | `anonymize <file>` | `studio anonymize <file>` | ✅ Full — same field rules (see the anonymize module). |
-| `ci [dir]` | `studio ci` | ⚠️ Runs the **vendored** `contract-v1` scenarios (Studio embeds the contract); the `[dir]` argument is not accepted. Exits `0` (all pass) / `1` (any fail). |
+| `ci [dir]` | `studio ci` | ⚠️ Runs the **vendored** `contract-v2` scenarios (Studio embeds the contract); the `[dir]` argument is not accepted. Exits `0` (all pass) / `1` (any fail). |
 | `scenario list` | `studio scenario list` | ✅ Full. |
 | `scenario run <name>` | `studio scenario run <name>` | ✅ Built-in scenarios. |
 | `scenario run --file <path>` | — | ⚠️ Deferred — Studio runs only the built-in contract scenarios. |
@@ -26,7 +26,7 @@ intentional difference.
   convenience is a deferred follow-up (it needs the sandboxed `init.io` write
   path); redirection covers the same need today.
 - **`ci` runs the embedded contract**, not a user directory. Studio vendors the
-  15 `contract-v1` fixtures + goldens under `src/ocpp/conformance/` (ADR-0004),
+  18 `contract-v2` fixtures + goldens under `src/ocpp/conformance/` (ADR-0004),
   so `ci` is a self-contained conformance gate — the same logic the
   `native test` conformance harness runs. See [the conformance
   contract](CONTRACT.md).

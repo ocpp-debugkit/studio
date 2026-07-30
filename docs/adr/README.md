@@ -22,3 +22,4 @@ supersedes the old one rather than editing history.
 | [0010](0010-live-proxy-transport-concurrency.md) | Live-proxy transport & concurrency | Accepted |
 | [0011](0011-live-notification-services.md) | Live-capture notifications via the effects-bound platform services | Accepted |
 | [0012](0012-freeze-contract-v1.md) | Freeze `contract-v1` for the 0.5.0 release | Accepted |
+| [0013](0013-contract-v2-corpus.md) | Cut `contract-v2`: the 18-scenario corpus | Accepted |
