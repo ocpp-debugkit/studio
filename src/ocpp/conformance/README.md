@@ -1,10 +1,10 @@
-# Conformance contract (`contract-v1`)
+# Conformance contract (`contract-v2`)
 
 Studio and the TypeScript toolkit are **independent implementations** of the same
 OCPP analysis behavior (ADR-0001). This directory is the machine-checked contract
 between them: the shared scenarios and the failure codes each must detect.
 
-- **`fixtures/<name>.json`** — the 15 shared scenario **traces** (the input).
+- **`fixtures/<name>.json`** — the 18 shared scenario **traces** (the input).
 - **`goldens/<name>.json`** — each scenario's expected **de-duplicated, sorted
   `FailureCode` set** (the output to match), as a JSON array of wire codes.
 - **`harness.zig`** — runs, under `native test`, the full engine
@@ -39,6 +39,16 @@ lets the harness embed it directly — no runtime file I/O, fully hermetic.
 
 ## Versioning
 
-Tagged **`contract-v1`** (OCPP 1.6J). When the contract changes — new rules,
-new scenarios, or OCPP 2.0.1 — regenerate against the matching toolkit release
-and bump the tag.
+Tagged **`contract-v2`** (OCPP 1.6J), 18 scenarios, regenerated against toolkit
+`0.4.5`. When the contract changes — new rules, new scenarios, or OCPP 2.0.1 —
+regenerate against the matching toolkit release and bump the tag. Earlier versions
+stay reachable through the release tags rather than being kept side by side here:
+`v0.5.4`'s tree carries `contract-v1` (15 scenarios).
+
+Regenerating is expected to reproduce the existing files byte for byte, and that
+is worth checking when you do it: if a fixture you did not mean to touch changes,
+either the toolkit version is wrong or the change is bigger than you thought.
+`contract-v2` was cut that way, so it is a strict superset of v1.
+
+See [ADR-0013](../../../docs/adr/0013-contract-v2-corpus.md) for the v2 cut and
+[docs/CONTRACT.md](../../../docs/CONTRACT.md) for the public contract.

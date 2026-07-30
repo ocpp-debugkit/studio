@@ -42,6 +42,35 @@ workflow, which builds and attaches the macOS + Linux packages. Next themes
 
 ## What's done
 
+### contract-v2: the 18-scenario corpus (Issue #96)
+
+The vendored corpus was frozen at 15 scenarios for 0.5.0 (ADR-0012) while the
+toolkit's grew to 18. The three missing ones were exactly the blind spots that let
+#92 hide: no pinned fixture exercised a `FirmwareStatusNotification` status, a
+non-`Invalid` `idTagInfo`, or the connector-status transitions the old matrix got
+wrong, so the harness sat at 15/15 while three rules disagreed with the spec.
+
+- ✅ **`contract-v2`** cut per ADR-0012's rule, recorded in
+  [ADR-0013](docs/adr/0013-contract-v2-corpus.md): 18 fixtures + goldens
+  regenerated from the published toolkit `0.4.5`, harness gate now **18/18** under
+  both `native test` and `studio ci`
+- ✅ Added `firmware-update-success` (`[]`), `firmware-update-failure`
+  (`["FIRMWARE_UPDATE_FAILURE"]`, covering the `InstallationFailed` the old rule
+  missed) and `refused-authorization` (`["FAILED_AUTHORIZATION"]`, covering
+  `Blocked` / `Expired` / `ConcurrentTx`)
+- ✅ **Strict superset of v1:** regenerating all 18 reproduces v1's 15 fixtures and
+  goldens byte for byte, so nothing previously asserted changed. `contract-v1`
+  stays reachable through the `v0.5.4` tag's tree rather than being vendored twice
+- ✅ `harness.zig` derives everything from `scenario_names`, so the three names are
+  the only code change; `docs/CONTRACT.md`, the conformance README, the top-level
+  README and `docs/cli-parity.md` updated. ADRs and CHANGELOG history left as
+  written
+- The contract docs now say plainly that the corpus is a sample rather than a
+  proof: 18 scenarios still do not cover the 81 ordered connector-status pairs or
+  most of the status cross-products, so a green harness is evidence, not proof
+- Does not settle #94 (whether a rule fix that moves no golden needs a bump); "a
+  new scenario" is named explicitly by ADR-0012, so this cut is the clear case
+
 ### OCPP 1.6 spec-conformance parity (Issue #92)
 
 Three rules read the 1.6 spec wrongly in the same way the toolkit's did, fixed
@@ -240,4 +269,4 @@ live inspector surface with notifications (#54–#60) — is landed.
 | `ui` (native views) | ✅ S3 inspector (#27–#32) + replay transport (#44) + live-capture view (#59) + live notifications (#60) |
 | `capture` (live proxy) | ✅ S5: WS transport (#54) + frame decode (#55) + MITM proxy (#56) + live notifications (#60) |
 | `cli` (headless) | ✅ inspect/report/diff/anonymize/ci/scenario (#45) + live `capture` (#57) |
-| `conformance` | ✅ S2 (15/15) + frozen `contract-v1` (#72, docs/CONTRACT.md) |
+| `conformance` | ✅ S2 (15/15) + frozen `contract-v1` (#72, docs/CONTRACT.md); widened to `contract-v2` (18/18) in #96 |

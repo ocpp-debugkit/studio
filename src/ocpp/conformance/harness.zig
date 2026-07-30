@@ -1,12 +1,12 @@
 //! Conformance harness — pins Studio's detection to the toolkit's.
 //!
-//! For each of the 15 shared scenarios, the vendored **trace** runs through the
+//! For each of the 18 shared scenarios, the vendored **trace** runs through the
 //! full engine (`parseTrace → buildSessionTimeline → detectFailures`) and its
 //! de-duplicated, sorted `FailureCode` set is compared to the locked **golden**
 //! — the same comparison semantics as the toolkit's `evaluateScenario`.
 //!
 //! Fixtures and goldens under `fixtures/` and `goldens/` are generated from the
-//! toolkit (the source of truth), tagged `contract-v1`; they are not authored by
+//! toolkit (the source of truth), tagged `contract-v2`; they are not authored by
 //! hand. See `README.md` in this directory. This layout lives under `src/` so the
 //! zero-config build can `@embedFile` it (ADR-0004).
 //!
@@ -18,7 +18,7 @@ const parser = @import("../parser.zig");
 const timeline = @import("../timeline.zig");
 const detection = @import("../detection.zig");
 
-/// The 15 shared scenarios (the toolkit's `scenarioNames`).
+/// The 18 shared scenarios (the toolkit's `scenarioNames`), in contract order.
 const scenario_names = [_][]const u8{
     "normal-session",
     "failed-auth",
@@ -35,6 +35,9 @@ const scenario_names = [_][]const u8{
     "short-session",
     "heartbeat-irregular",
     "unresponsive-csms",
+    "firmware-update-success",
+    "firmware-update-failure",
+    "refused-authorization",
 };
 
 /// The shared scenario names, in contract order.
