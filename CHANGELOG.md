@@ -8,6 +8,8 @@ reference are all pre-1.0, minor (0.x) releases may include breaking changes.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-07-30
+
 ### Changed
 
 - The conformance contract is now **`contract-v2`**: 18 shared scenarios, up from
@@ -128,7 +130,8 @@ S0–S5. Highlights:
 - TLS (`wss://`) live capture, a menu-bar monitor, and interactive open
   (dialog / drag-drop) are planned for later releases.
 
-[Unreleased]: https://github.com/ocpp-debugkit/studio/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/ocpp-debugkit/studio/compare/v0.5.5...HEAD
+[0.5.5]: https://github.com/ocpp-debugkit/studio/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/ocpp-debugkit/studio/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/ocpp-debugkit/studio/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/ocpp-debugkit/studio/compare/v0.5.1...v0.5.2
